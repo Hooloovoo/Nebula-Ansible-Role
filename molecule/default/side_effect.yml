@@ -1,0 +1,35 @@
+---
+- name: Verify failed signing preserves node1's credentials on the CA host
+  hosts: node1
+  gather_facts: false
+  tasks:
+    - name: Checksum the original certificate and key
+      ansible.builtin.command: sha256sum /opt/nebula/node1.crt /opt/nebula/node1.key
+      delegate_to: lighthouse
+      register: original
+      changed_when: false
+
+    - name: Trigger reissue with a group change and an excessive lifetime
+      block:
+        - name: Request a certificate that outlives the ten-year CA
+          ansible.builtin.include_role:
+            name: '{{ lookup("ansible.builtin.env", "MOLECULE_PROJECT_DIRECTORY") }}'
+            tasks_from: sign
+          vars:
+            nebula_cert_groups: [backup]
+            nebula_client_cert_duration: 100000h
+
+        - name: Fail if the CA accepted the excessive lifetime
+          ansible.builtin.fail:
+            msg: Signing unexpectedly succeeded
+      rescue:
+        - name: Require the expected signing error
+          ansible.builtin.assert:
+            that: "'certificate expires after signing certificate' in ansible_failed_result.stderr | default('')"
+
+    - name: Verify the original certificate and key are intact
+      ansible.builtin.command:
+        cmd: sha256sum --check -
+        stdin: '{{ original.stdout }}'
+      delegate_to: lighthouse
+      changed_when: false

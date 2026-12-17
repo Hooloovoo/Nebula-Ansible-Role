@@ -34,4 +34,4 @@ provisioner:
         ansible_host: nebula-smoke-node2
         nebula_internal_ip_addr: 10.43.0.3
 scenario:
-  test_sequence: [dependency, destroy, create, converge, verify, destroy]
+  test_sequence: [dependency, destroy, create, converge, side_effect, verify, destroy]

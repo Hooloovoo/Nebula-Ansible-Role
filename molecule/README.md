@@ -1,7 +1,8 @@
 # Integration test
 
-`molecule test` deploys this role on three Ubuntu LXD guests and checks that one
-node can ping the other through Nebula.
+`molecule test` deploys this role on three Ubuntu LXD guests and checks tunnel
+connectivity. The signing failure in `side_effect` is intentional: it checks
+that the existing certificate and key survive a failed certificate reissuance.
 
 Run `lxd init --auto` on a new LXD server to set up storage and a bridged default
 profile. Guests need outbound access and a usable `/dev/net/tun` for Nebula.
