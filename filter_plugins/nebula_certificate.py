@@ -19,6 +19,8 @@ def certificate(value):
 
 def public_key(cert):
     """Encode the hexadecimal public key for nebula-cert sign -in-pub."""
+    # Keep this conversion until all supported Nebula versions can export PEM
+    # directly from a certificate: https://github.com/slackhq/nebula/issues/2146
     formats = {'CURVE25519': ('X25519', 32), 'P256': ('P256', 65)}
     if cert['curve'] not in formats or cert['details']['isCa']:
         raise AnsibleFilterError('Expected a supported Nebula host certificate')
