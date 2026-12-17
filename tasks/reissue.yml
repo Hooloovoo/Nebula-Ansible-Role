@@ -1,0 +1,68 @@
+- name: Reissue certificate with the existing node key
+  delegate_to: "{{ nebula_ca_host }}"
+  become: true
+  block:
+    - name: Require a single node address
+      assert:
+        that: nebula_leaf.details.networks | length == 1
+
+    - name: Create temporary signing directory
+      tempfile:
+        state: directory
+        path: "{{ nebula_config_dir }}"
+      register: nebula_signing
+      changed_when: false
+
+    - name: Read the CA bundle used for signing
+      slurp:
+        src: "{{ nebula_config_dir }}/ca.crt"
+      register: nebula_signing_bundle
+
+    - name: Isolate the first CA for verification even if the bundle contains expired CAs
+      copy:
+        content: "{{ nebula_signing_bundle.content | b64decode | regex_search('(?s)-----BEGIN NEBULA CERTIFICATE.*?-----END NEBULA CERTIFICATE(?: V2)?-----') }}\n"
+        dest: "{{ nebula_signing.path }}/ca.crt"
+        mode: '0600'
+      changed_when: false
+
+    - name: Sign replacement certificate using the existing public key
+      command:
+        chdir: "{{ nebula_config_dir }}"
+        cmd: >-
+          ./nebula-cert sign -ca-crt {{ nebula_signing.path | quote }}/ca.crt
+          -in-pub /dev/stdin -out-crt {{ nebula_signing.path | quote }}/node.crt
+          -name {{ nebula_leaf.details.name | quote }}
+          -ip {{ (nebula_internal_ip_addr ~ '/' ~ nebula_network_cidr) | quote }}
+          -duration {{ nebula_client_cert_duration | quote }}
+          {% if nebula_leaf.version is defined %}-version {{ nebula_leaf.version }}{% endif %}
+          {% if nebula_cert_groups %}-groups {{ nebula_cert_groups | join(',') | quote }}{% endif %}
+          {% if nebula_leaf.details.unsafeNetworks %}-subnets {{ nebula_leaf.details.unsafeNetworks | join(',') | quote }}{% endif %}
+        stdin: "{{ nebula_leaf | nebula_public_key }}"
+      changed_when: false
+
+    - name: Check the replacement against the existing private key
+      command:
+        chdir: "{{ nebula_config_dir }}"
+        cmd: ./nebula -test -config /dev/stdin
+        stdin: |
+          pki:
+            ca: ca.crt
+            cert: {{ (nebula_signing.path ~ '/node.crt') | to_json }}
+            key: {{ (inventory_hostname ~ '.key') | to_json }}
+      changed_when: false
+
+    - name: Verify and install the replacement certificate
+      copy:
+        remote_src: true
+        src: "{{ nebula_signing.path }}/node.crt"
+        dest: "{{ nebula_config_dir }}/{{ inventory_hostname }}.crt"
+        mode: '0600'
+        validate: "{{ nebula_config_dir }}/nebula-cert verify -ca {{ nebula_signing.path }}/ca.crt -crt %s"
+      notify: restart nebula
+  always:
+    - name: Remove temporary signing directory
+      file:
+        path: "{{ nebula_signing.path }}"
+        state: absent
+      when: nebula_signing.path is defined
+      changed_when: false

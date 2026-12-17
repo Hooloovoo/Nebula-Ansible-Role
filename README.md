@@ -94,6 +94,8 @@ nebula_cert_groups:
 
 The default is an empty list, which signs certificates without groups. When a node's groups change, its certificate
 is re-signed on the next run, just as when its IP address changes. Group order does not matter.
+Reissue keeps the node's private key and certificate name. The CA host checks the new certificate
+before replacing the old one. Changing groups or addresses no longer rotates keys.
 The lighthouse's own certificate is only signed once; changing its groups requires deleting its certificate and
 key first.
 
